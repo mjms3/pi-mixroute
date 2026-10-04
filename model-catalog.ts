@@ -230,7 +230,7 @@ export function mapMixRouteCatalogToProviderModels(
             const api: MixRouteProviderModel["api"] =
                 isClaudeId(normalizedId) && endpoints.has("anthropic")
                     ? "anthropic-messages"
-                    : /^(?:gpt-5-6|gpt-6-astra)(?:-|$)/.test(normalizedId) && endpoints.has("openai-response")
+                    : /^(?:gpt-5-6(?:-|$)|gpt-6-)/.test(normalizedId) && endpoints.has("openai-response")
                       ? "openai-responses"
                       : !endpoints.has("openai") && endpoints.has("openai-response")
                         ? "openai-responses"

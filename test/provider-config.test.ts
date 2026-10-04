@@ -40,11 +40,13 @@ test("Kimi K3 gets reasoning replay and deferred tools, but K30 does not", () =>
 });
 
 test("Responses overrides stale chat caches only for the affected GPT families", () => {
-    for (const id of ["gpt-5.6-sol", "gpt-5-6", "GPT-6-ASTRA"]) {
+    for (const id of ["gpt-5.6-sol", "gpt-5-6", "GPT-6-ASTRA", "gpt-6.1-sol", "gpt-6.2-terra"]) {
         assert.equal(selectApi(id, "openai-completions"), "openai-responses");
         assert.equal(configured(id).compat, undefined);
     }
     assert.equal(selectApi("gpt-5.60"), "openai-completions");
+    assert.equal(selectApi("gpt-60"), "openai-completions");
+    assert.equal(selectApi("gpt-6x"), "openai-completions");
     assert.equal(selectApi("example", "anthropic-messages"), "anthropic-messages");
 });
 

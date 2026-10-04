@@ -152,7 +152,7 @@ Claude routes use native Anthropic Messages when advertised (base URL without
 unknown generations do not get speculative adaptive settings. The Bedrock-incompatible
 per-tool `eager_input_streaming` field is disabled.
 
-GPT-5.6 and GPT-6 Astra use Responses to avoid MixRoute's Chat Completions rejection
+GPT-5.6 and GPT-6.x routes use Responses to avoid MixRoute's Chat Completions rejection
 of function tools combined with reasoning effort. Other chat routes use conservative
 settings: `system` instead of `developer`, `max_tokens`, and no store, strict, or
 generic reasoning-effort fields. Kimi K3 gets its model-specific reasoning replay
