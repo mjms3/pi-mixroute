@@ -23,6 +23,7 @@ async function harness(
         projectSettingsJson?: string;
         projectTrusted?: boolean;
         budgetEnv?: { green?: string; amber?: string };
+        initialModelProvider?: string;
     } = {},
 ) {
     const directory = await temporaryDirectory(t);
@@ -74,6 +75,7 @@ async function harness(
         hasUI,
         cwd: projectDir,
         isProjectTrusted: () => options.projectTrusted ?? true,
+        model: options.initialModelProvider ? { provider: options.initialModelProvider } : undefined,
         modelRegistry: { getApiKeyForProvider: getKey },
         ui: {
             notify: (message: string, level: string) => {
@@ -408,4 +410,38 @@ test("system access key without userId does not fetch balance", async (t) => {
     await h.selectModel();
     assert.equal(budgetStatus(h), undefined);
     assert.equal(fetchMock.mock.callCount(), 0);
+});
+
+test("session_start initializes balance when active model is already mixroute", async (t) => {
+    const fallbackFetch = fakeFetch();
+    t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit): Promise<Response> => {
+        const url = String(input);
+        if (url === "https://api.mixroute.ai/api/user/self") {
+            return Response.json({ success: true, data: { quota: 56.99 * 500_000 } });
+        }
+        return fallbackFetch(input, init);
+    });
+    const h = await harness(t, false, true, {
+        authJson: JSON.stringify({ mixroute: { type: "api_key", key: "k", systemAccessKey: "sys-key", userId: 42 } }),
+        initialModelProvider: "mixroute",
+    });
+    await h.start();
+    await flushAsync();
+    assert.match(budgetStatus(h)!, /\$56\.99/);
+    assert.match(budgetStatus(h)!, /38;5;28/);
+});
+
+test("session_start stays offline for balance fetch when PI_OFFLINE=1, but marks mixrouteActive", async (t) => {
+    const fetchMock = mockAdminBalance(t, 50);
+    const h = await harness(t, true, true, {
+        authJson: JSON.stringify({ mixroute: { type: "api_key", key: "k", systemAccessKey: "sys-key", userId: 42 } }),
+        initialModelProvider: "mixroute",
+    });
+    await h.start();
+    await flushAsync();
+    assert.equal(fetchMock.mock.callCount(), 0);
+    // Subsequent response still triggers balance refresh because mixrouteActive was initialized from ctx.model.
+    await h.afterResponse({ "x-ratelimit-remaining-tokens": "800", "x-ratelimit-limit-tokens": "1000" });
+    await flushAsync();
+    assert.match(budgetStatus(h)!, /\$50\.00/);
 });
