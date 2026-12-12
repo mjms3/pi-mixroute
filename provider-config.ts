@@ -77,7 +77,7 @@ export function selectApi(
     // These models' chat endpoints explicitly reject tools with reasoning_effort
     // and direct clients to /v1/responses. Override stale caches that may still
     // record Chat Completions as well as providing the bundled fallback.
-    if (/^gpt-5[.-]6(?:-|$)/i.test(modelId) || /^gpt-6-astra(?:-|$)/i.test(modelId)) {
+    if (/^gpt-5[.-]6(?:-|$)/i.test(modelId) || /^gpt-6[.-]/i.test(modelId)) {
         return "openai-responses";
     }
     if (discoveredApi) return discoveredApi;

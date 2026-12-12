@@ -69,9 +69,11 @@ test("pi serializes affected GPT routes through Responses with function tools", 
     const network = t.mock.method(globalThis, "fetch", async () => {
         throw new Error("Unexpected network call");
     });
-    const payload = await payloadFor("gpt-5.6-sol");
-    assert.ok(Array.isArray(payload.input));
-    assert.equal(payload.messages, undefined);
-    assert.ok((payload.tools as { type: string }[]).some((tool) => tool.type === "function"));
+    for (const id of ["gpt-5.6-sol", "gpt-6-astra", "gpt-6.2-sol"]) {
+        const payload = await payloadFor(id);
+        assert.ok(Array.isArray(payload.input));
+        assert.equal(payload.messages, undefined);
+        assert.ok((payload.tools as { type: string }[]).some((tool) => tool.type === "function"));
+    }
     assert.equal(network.mock.callCount(), 0);
 });

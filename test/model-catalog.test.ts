@@ -13,6 +13,8 @@ test("endpoint selection respects advertised transports and id-only legacy catal
                 { id: "responses-only", supported_endpoint_types: ["openai-response"] },
                 { id: "gpt-5.6-sol", supported_endpoint_types: ["openai", "openai-response"] },
                 { id: "gpt-6-astra", supported_endpoint_types: ["openai", "openai-response"] },
+                { id: "gpt-6.2-sol", supported_endpoint_types: ["openai", "openai-response"] },
+                { id: "gpt-60", supported_endpoint_types: ["openai", "openai-response"] },
                 { id: "legacy" },
                 { id: "claude-legacy" },
                 { id: "no-endpoints", supported_endpoint_types: [] },
@@ -27,6 +29,8 @@ test("endpoint selection respects advertised transports and id-only legacy catal
         "claude-sonnet-5": "anthropic-messages",
         "gpt-5.6-sol": "openai-responses",
         "gpt-6-astra": "openai-responses",
+        "gpt-6.2-sol": "openai-responses",
+        "gpt-60": "openai-completions",
         legacy: "openai-completions",
         "responses-only": "openai-responses",
     });
