@@ -8,6 +8,7 @@ import type {
     ExtensionContext,
     ProviderConfig,
     RegisteredCommand,
+    ToolDefinition,
 } from "@earendil-works/pi-coding-agent";
 import activate from "../index.ts";
 import { fakeFetch, temporaryDirectory } from "./helpers.ts";
@@ -71,6 +72,7 @@ async function harness(
         warnings.push(args);
     });
     const getKey = t.mock.fn(async (): Promise<string | undefined> => "test-key");
+    const registerTool = t.mock.fn<(tool: ToolDefinition) => void>();
     const context = {
         hasUI,
         cwd: projectDir,
@@ -90,6 +92,7 @@ async function harness(
         on: (name: string, handler: Handler) => {
             handlers.set(name, handler);
         },
+        registerTool,
         registerCommand: (name: string, command: RegisteredCommand) => {
             commands.set(name, command);
         },
@@ -107,6 +110,7 @@ async function harness(
         warnings,
         statuses,
         getKey,
+        registerTool,
         pi,
         start: () => handlers.get("session_start")!({}, context),
         shutdown: () => handlers.get("session_shutdown")!({}, context),
@@ -116,6 +120,46 @@ async function harness(
             handlers.get("after_provider_response")!({ headers }, context),
     };
 }
+
+test("native search tool is opt-in and sends only verified selected MixRoute models to search", async (t) => {
+    const h = await harness(t, true);
+    const tool = h.registerTool.mock.calls[0]!.arguments[0];
+    assert.equal(tool.name, "mixroute_web_search");
+    assert.equal(tool.defaultActive, false);
+    const execute = (provider: string, id: string, query = "where is the article?") =>
+        tool.execute("call", { query }, undefined, undefined, {
+            ...h.context,
+            model: { provider, id },
+        } as unknown as Parameters<ToolDefinition["execute"]>[4]);
+    await assert.rejects(execute("openai", "gpt-6.2-sol"), /not verified/);
+    await assert.rejects(execute("mixroute", "gpt-6.2-sol-unknown"), /not verified/);
+    await assert.rejects(execute("mixroute", "gpt-6.2-sol", "  "), /non-empty/);
+    assert.equal(h.getKey.mock.callCount(), 0);
+    h.getKey.mock.mockImplementationOnce(async () => undefined);
+    await assert.rejects(execute("mixroute", "gpt-6.2-sol"), /No MixRoute inference key/);
+    const fetch = t.mock.method(globalThis, "fetch", async () =>
+        Response.json({
+            output: [
+                {
+                    type: "message",
+                    content: [
+                        {
+                            type: "output_text",
+                            text: "An answer",
+                            annotations: [{ type: "url_citation", url: "https://example.org" }],
+                        },
+                    ],
+                },
+            ],
+        }),
+    );
+    const result = await execute("mixroute", "gpt-6.2-sol");
+    assert.deepEqual(h.getKey.mock.calls[1]!.arguments, ["mixroute"]);
+    assert.equal(fetch.mock.callCount(), 1);
+    assert.match(JSON.stringify(result.content), /An answer.*Sources:.*https:\/\/example.org/);
+    await h.shutdown();
+    await assert.rejects(execute("mixroute", "gpt-6.2-sol"), { name: "AbortError" });
+});
 
 /** Mock fetch that serves the One API admin balance endpoint. */
 function mockAdminBalance(t: TestContext, balanceUsd: number) {
@@ -429,6 +473,8 @@ test("session_start initializes balance when active model is already mixroute", 
     await flushAsync();
     assert.match(budgetStatus(h)!, /\$56\.99/);
     assert.match(budgetStatus(h)!, /38;5;28/);
+    // Join startup discovery before the test fixture removes its cache directory.
+    await h.refresh();
 });
 
 test("session_start stays offline for balance fetch when PI_OFFLINE=1, but marks mixrouteActive", async (t) => {

@@ -7,6 +7,7 @@ import { isRecord, parseMixRouteCatalog, parseModelsDevCatalog, parseOpenRouterC
 import { mapMixRouteCatalogToProviderModels } from "./model-catalog.ts";
 import { filterUnsupportedMixRouteModels } from "./model-policy.ts";
 import type { MixRouteProviderModel } from "./provider-config.ts";
+import { getWebSearchApi } from "./web-search-models.ts";
 
 export const MIXROUTE_MODELS_URL = "https://api.mixroute.ai/v1/models";
 export const MODELS_DEV_URL = "https://models.dev/api.json";
@@ -83,6 +84,7 @@ function parseCachedModel(value: unknown): MixRouteProviderModel {
         name,
         ...(api ? { api } : {}),
         reasoning,
+        supportsWebSearch: getWebSearchApi(id) !== undefined,
         input: [...new Set(input)] as ("text" | "image")[],
         cost: { input: cost.input, output: cost.output, cacheRead: cost.cacheRead, cacheWrite: cost.cacheWrite },
         contextWindow,

@@ -174,6 +174,27 @@ retains image input). Unknown models default to a 131072-token context window an
 leave some headroom for prompt-estimation errors. These guesses can still cause
 upstream errors; override inaccurate metadata in pi's `models.json`.
 
+## Native web search (optional)
+
+Start Pi with `pi --tools +mixroute_web_search`, or add `"+mixroute_web_search"`
+to the `defaultTools` array in Pi's settings. Select a verified MixRoute model
+and ask it to search the web. This tool was tested with Pi 1.10.0.
+
+`supportsWebSearch` is extension catalog metadata derived from an exact-model
+[verification table](web-search-models.ts). It is not inferred from model
+names, family membership, or advertised endpoints. The tool refuses unverified
+models without sending a request and does not fall back to a different model.
+
+A tool call makes one separate, potentially billable, native search request to
+MixRoute using the **selected model** and your inference key. It sends only
+the query, not the rest of the conversation, and returns a short answer with
+source URLs. Avoid secrets in search queries. The main Pi session uses its
+normal transport and function tools; it must be able to call a Pi tool to use
+search. No extra API key is required.
+
+See the [live smoke report](docs/WEB-SEARCH.md) for coverage and how
+to retest it.
+
 ## Troubleshooting
 
 | Symptom | What to check |

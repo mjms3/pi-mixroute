@@ -39,6 +39,12 @@ test("live smoke rejects invalid worker/deadline settings before starting pi", a
     }
 });
 
+test("native search smoke requires an explicit environment key and billable opt-in", async () => {
+    await refuses("smoke-web-search", {}, /Set MIXROUTE_API_KEY/, ["--live"]);
+    await refuses("smoke-web-search", { MIXROUTE_API_KEY: "fake-key" }, /pass --live/);
+    await refuses("smoke-web-search", { MIXROUTE_API_KEY: "fake-key" }, /Usage:/, ["--live", "--match="]);
+});
+
 test("snapshot generation requires an environment key and rejects argv secrets", async () => {
     await refuses("generate-models", {}, /Set MIXROUTE_API_KEY/);
     await refuses("generate-models", { MIXROUTE_API_KEY: "fake-key" }, /takes no arguments/, ["not-a-secret"]);

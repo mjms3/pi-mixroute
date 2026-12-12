@@ -64,10 +64,13 @@ import {
     SettingsManager,
     type ThemeColor,
 } from "@earendil-works/pi-coding-agent";
+import { Type } from "typebox";
 import { type LoadMixRouteModelsResult, loadMixRouteModels, readMixRouteModelsCache } from "./model-loader.ts";
 import { filterUnsupportedMixRouteModels } from "./model-policy.ts";
 import { MIXROUTE_MODELS } from "./models.generated.ts";
 import { createMixRouteProviderConfig, PROVIDER_NAME } from "./provider-config.ts";
+import { searchMixRoute } from "./web-search.ts";
+import { getWebSearchApi } from "./web-search-models.ts";
 
 // ---------------------------------------------------------------------------
 // Budget tracking via /api/user/self
@@ -263,6 +266,28 @@ export default async function (pi: ExtensionAPI) {
     const lifetime = new AbortController();
     pi.on("session_shutdown", () => {
         lifetime.abort();
+    });
+
+    pi.registerTool({
+        name: "mixroute_web_search",
+        label: "MixRoute Web Search",
+        description:
+            "Search the web with the selected MixRoute model, if verified to support native search. Returns a short answer and source URLs. Send only the query needed for public search, never secrets.",
+        parameters: Type.Object({ query: Type.String({ minLength: 1, maxLength: 1000 }) }),
+        defaultActive: false,
+        async execute(_id, { query }, signal, _onUpdate, ctx) {
+            const model = ctx.model;
+            const api = model?.provider === PROVIDER_NAME ? getWebSearchApi(model.id) : undefined;
+            if (!model || !api) throw new Error("Native web search is not verified for the selected model.");
+            if (!query.trim()) throw new Error("A non-empty web search query is required.");
+            const cancellation = signal ? AbortSignal.any([signal, lifetime.signal]) : lifetime.signal;
+            cancellation.throwIfAborted();
+            const key = await ctx.modelRegistry.getApiKeyForProvider(PROVIDER_NAME);
+            if (!key) throw new Error("No MixRoute inference key is configured. Use /login mixroute first.");
+            const result = await searchMixRoute(model.id, api, query.trim(), key, cancellation);
+            const sources = result.sources.map(({ title, url }) => `- ${title}: ${url}`).join("\n");
+            return { content: [{ type: "text", text: `${result.text}\n\nSources:\n${sources}` }], details: result };
+        },
     });
 
     const refresh = (modelRegistry: ModelRegistry): Promise<RefreshResult> => {

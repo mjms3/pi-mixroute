@@ -24,6 +24,8 @@ export type MixRouteProviderModel = {
     /** Best API exposed for this route, when reported by MixRoute discovery. */
     api?: "anthropic-messages" | "openai-completions" | "openai-responses";
     reasoning: boolean;
+    /** Extension metadata: native search has been verified on this exact route. */
+    supportsWebSearch?: boolean;
     input: ("text" | "image")[];
     cost: {
         input: number;
