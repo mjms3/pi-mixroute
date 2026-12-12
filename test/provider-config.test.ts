@@ -52,6 +52,7 @@ test("Responses overrides stale chat caches only for the affected GPT families",
 
 test("Claude adaptive families and native endpoint", () => {
     for (const [id, expected] of [
+        ["claude-haiku-5-5", { xhigh: "xhigh", max: "max" }],
         ["claude-sonnet-5", { xhigh: "xhigh", max: "max" }],
         ["claude-opus-4.6", { max: "max" }],
     ] as const) {
@@ -94,6 +95,8 @@ test("output limits are capped without mutating the source snapshot", () => {
 test("denylist is case-insensitive and does not match Object.prototype properties", () => {
     assert.equal(isUnsupportedMixRouteModel("MiniMax-H3"), true);
     assert.equal(isUnsupportedMixRouteModel("GROK-3"), true);
+    assert.equal(isUnsupportedMixRouteModel("mistral-large-4"), true);
+    assert.equal(isUnsupportedMixRouteModel("ergo-1.0"), true);
     for (const id of ["constructor", "__proto__", "toString", "gpt-6-astra"])
         assert.equal(isUnsupportedMixRouteModel(id), false);
     assert.deepEqual(

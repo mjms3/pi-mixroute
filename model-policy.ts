@@ -46,6 +46,7 @@ export const UNSUPPORTED_MIXROUTE_MODELS = {
     "gpt-chat-latest": "requires a request token field incompatible with its advertised route",
 
     // No usable MixRoute channel/auth/access for the current public route.
+    "command-a-plus-05-2026": "upstream Azure deployment is deprecated and unavailable",
     "grok-3": "no channels available",
     "grok-3-mini": "no channels available",
     "grok-4-0709": "upstream rejects MixRoute credential",
@@ -54,13 +55,18 @@ export const UNSUPPORTED_MIXROUTE_MODELS = {
     "grok-4.20-beta-0309-reasoning": "upstream rejects MixRoute credential",
     "grok-4.20-multi-agent-beta-0309": "upstream rejects MixRoute credential",
     "grok-code-fast-1": "no channels available",
+    "mistral-medium-2505": "upstream marketplace deployment is not subscribed",
     "o3-pro": "upstream organization is not verified for this model",
 
     // Model-specific interfaces are incompatible with pi's normal tool request.
+    "ergo-1.0": "MixRoute returns OpenAI chunks on /v1/messages and rejects tools on Bedrock",
+    "gemini-nano-banana-3": "does not support function calling",
     "grok-4.20-0309-reasoning": "upstream rejects reasoning effort",
     "grok-4.20-multi-agent-0309": "client-side tools require beta access",
     "llama-3.3-70b-instruct": "does not support pi's tool set",
     "minimax-h3": "MixRoute routes chat requests to an invalid endpoint",
+    "mistral-large-4": "streams array delta.content chunks incompatible with openai-completions",
+    "mistral-small-2503": "MixRoute injects stream_options.include_usage rejected by upstream",
 } as const satisfies Record<string, string>;
 
 export type UnsupportedMixRouteModelId = keyof typeof UNSUPPORTED_MIXROUTE_MODELS;

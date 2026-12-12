@@ -42,7 +42,7 @@ type ThinkingLevelMap = Partial<Record<"off" | "minimal" | "low" | "medium" | "h
 // require adaptive thinking (`thinking.type: "adaptive"` plus effort) and reject budget
 // thinking; the 4.5-and-older generations reject adaptive and still need budgets.
 // pi only offers the xhigh and max levels when a thinkingLevelMap declares them.
-const CLAUDE_ADAPTIVE_XHIGH_FAMILIES = ["fable-5", "sonnet-5", "opus-5", "opus-4-8", "opus-4-7"];
+const CLAUDE_ADAPTIVE_XHIGH_FAMILIES = ["fable-5", "haiku-5", "sonnet-5", "opus-5", "opus-4-8", "opus-4-7"];
 const CLAUDE_ADAPTIVE_MAX_ONLY_FAMILIES = ["opus-4-6", "sonnet-4-6"];
 // Checked after the adaptive families so sonnet-4-5 and sonnet-4-6 are not caught here.
 const CLAUDE_BUDGET_FAMILIES = ["haiku-4-5", "opus-4-5", "sonnet-4"];
