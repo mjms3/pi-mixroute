@@ -65,21 +65,24 @@ balance in pi's footer, colour-coded (default thresholds):
 | < $20          | 🔴 red |
 
 The MixRoute OpenAI-compatible API does not return financial budget data.
-The balance is fetched from MixRoute's `GET /api/user/self` endpoint using a
-**system access key**, an officially supported credential you generate yourself.
-To set it up:
+The balance is fetched from MixRoute's `GET /api/user/self` endpoint and
+requires a **system access key** (an officially supported credential you
+generate yourself) and your numeric **user ID**. To set it up:
 
 1. Log into [api.mixroute.ai](https://api.mixroute.ai) in your browser
 2. Open **Settings → System access key** and generate a key — it is shown **once**
    at generation time, so copy it immediately
-3. Add it to your auth.json entry:
+3. Note your numeric user ID (shown on your account/settings page in MixRoute,
+   or `uid` in Local Storage)
+4. Add both to your auth.json entry:
 
 ```json
 {
   "mixroute": {
     "type": "api_key",
     "key": "sk-...",
-    "systemAccessKey": "your-system-access-key"
+    "systemAccessKey": "your-system-access-key",
+    "userId": 1234
   }
 }
 ```
@@ -90,7 +93,7 @@ account — not just read access to the balance. Store it only in your local
 you stop using this extension or suspect the key was exposed.
 
 Restart pi and select a MixRoute model. The balance appears in the footer.
-If the key is missing or the API call fails, nothing is shown.
+If either credential is missing or the API call fails, nothing is shown.
 Use `/mixroute-budget` for the full breakdown (balance + rate-limit usage).
 
 The colour thresholds are configurable via a `budgetThresholds` object under

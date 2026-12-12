@@ -16,14 +16,15 @@
  *
  *   GET /api/user/self  →  { quota, used_quota, ... }
  *
- * Authentication uses a system access key, an officially supported credential
- * generated under Settings → System access key on the MixRoute website.  Set it
- * in auth.json:
+ * Authentication uses a system access key (generated under Settings → System
+ * access key on the MixRoute website) plus your numeric user ID.  Set both in
+ * auth.json:
  *
  *   "mixroute": {
  *     "type": "api_key",
  *     "key": "sk-...",
- *     "systemAccessKey": "your-system-access-key"
+ *     "systemAccessKey": "your-system-access-key",
+ *     "userId": 1234
  *   }
  *
  * (The deprecated "adminToken" browser session token, with its numeric
@@ -31,7 +32,7 @@
  * release; users are warned at session start to switch to a system access
  * key.)
  *
- * When the key is present the extension shows the remaining balance in the
+ * When both are present the extension shows the remaining balance in the
  * footer, colour-coded (defaults; see budgetThresholds below):
  *   🟢 green   ≥ $40 remaining
  *   🟠 orange  $20–$40 remaining
@@ -73,10 +74,10 @@ import { createMixRouteProviderConfig, PROVIDER_NAME } from "./provider-config.t
 // ---------------------------------------------------------------------------
 //
 // Authenticate with a system access key (Settings → System access key on
-// https://api.mixroute.ai), stored alongside your API key in auth.json as
-// "systemAccessKey".  The "adminToken" browser session token with a numeric
-// "userId" is DEPRECATED (removal planned); a session-start warning asks
-// users still on it to switch.
+// https://api.mixroute.ai) plus your numeric user ID, stored alongside your
+// API key in auth.json as "systemAccessKey" and "userId".  The "adminToken"
+// browser session token is DEPRECATED (removal planned); a session-start
+// warning asks users still on it to switch.
 //
 //   GET /api/user/self  →  { quota, used_quota, ... }
 //
@@ -182,20 +183,20 @@ function compact(n: number): string {
 
 /**
  * Read budget credentials from auth.json.
- * Returns { key, userId? } or null if no key is configured.
+ * Returns { key, userId, legacy } or null if either the key or userId is
+ * missing or invalid.
  */
 type BudgetCredentials = {
     key: string;
-    /** Only needed by the deprecated session-token flow. */
-    userId?: number;
+    userId: number;
     /** True when the deprecated "adminToken" browser session token is used. */
     legacy: boolean;
 };
 
 /**
  * Read budget credentials from the extension's auth.json entry.
- * Returns { key, userId?, legacy } or null if no key is configured or the
- * entry is invalid.
+ * Returns { key, userId, legacy } or null if either the key or numeric userId
+ * is missing or invalid.
  */
 async function readBudgetCredentials(): Promise<BudgetCredentials | null> {
     try {
@@ -211,10 +212,9 @@ async function readBudgetCredentials(): Promise<BudgetCredentials | null> {
         const adminToken = typeof entry.adminToken === "string" ? entry.adminToken.trim() : "";
         const key = systemKey || adminToken;
         if (!key) return null;
-        const credentials: BudgetCredentials = { key, legacy: !systemKey };
         const userId = entry.userId;
-        if (typeof userId === "number" && Number.isSafeInteger(userId) && userId > 0) credentials.userId = userId;
-        return credentials;
+        if (typeof userId !== "number" || !Number.isSafeInteger(userId) || userId <= 0) return null;
+        return { key, userId, legacy: !systemKey };
     } catch {
         return null;
     }
@@ -226,14 +226,14 @@ async function readBudgetCredentials(): Promise<BudgetCredentials | null> {
  */
 async function fetchBudgetBalance(credentials: BudgetCredentials, signal?: AbortSignal): Promise<number | null> {
     try {
-        const headers: Record<string, string> = {
-            authorization: `Bearer ${credentials.key}`,
-            accept: "application/json",
-        };
-        // Deprecated session tokens also need the numeric user ID header;
-        // system access keys identify the user on their own.
-        if (credentials.userId !== undefined) headers["New-Api-User"] = String(credentials.userId);
-        const res = await fetch("https://api.mixroute.ai/api/user/self", { headers, signal });
+        const res = await fetch("https://api.mixroute.ai/api/user/self", {
+            headers: {
+                authorization: `Bearer ${credentials.key}`,
+                "New-Api-User": String(credentials.userId),
+                accept: "application/json",
+            },
+            signal,
+        });
         if (!res.ok) return null;
         const body = (await res.json()) as { success?: boolean; data?: { quota?: number } };
         if (!body.success || !body.data || typeof body.data.quota !== "number") return null;
@@ -348,8 +348,8 @@ export default async function (pi: ExtensionAPI) {
         if (credentials?.legacy && !legacyWarningShown) {
             legacyWarningShown = true;
             const message =
-                "MixRoute: the adminToken/userId auth.json config (browser session token) is deprecated and will be removed in a future release. " +
-                "Generate a system access key under Settings → System access key on the MixRoute website and set it as systemAccessKey in auth.json.";
+                "MixRoute: the adminToken auth.json config (browser session token) is deprecated and will be removed in a future release. " +
+                "Generate a system access key under Settings → System access key on the MixRoute website and replace adminToken with systemAccessKey in auth.json (keeping your userId).";
             if (ctx.hasUI) ctx.ui.notify(message, "warning");
             else console.warn(`[mixroute] ${message}`);
         }
@@ -425,7 +425,7 @@ export default async function (pi: ExtensionAPI) {
             if (parts.length === 0) {
                 const msg = credentials
                     ? "No MixRoute balance data yet. Send a message first."
-                    : "No MixRoute system access key configured. Generate one under Settings → System access key on the MixRoute website and add it to auth.json.";
+                    : "No MixRoute budget credentials configured. Generate a system access key under Settings → System access key on the MixRoute website and add systemAccessKey and userId to auth.json.";
                 if (ctx.hasUI) ctx.ui.notify(msg, "info");
                 else console.warn(`[mixroute] ${msg}`);
                 return;

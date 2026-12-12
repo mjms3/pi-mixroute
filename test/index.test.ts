@@ -377,7 +377,7 @@ test("deprecated adminToken config warns on stderr when headless", async (t) => 
     assert.match(String(h.warnings[0]), /deprecated/);
 });
 
-test("system access key config does not warn and needs no userId header", async (t) => {
+test("system access key config sends Bearer and New-Api-User headers without warning", async (t) => {
     const requests: { url: string; headers: Headers }[] = [];
     t.mock.method(globalThis, "fetch", async (input: unknown, init?: RequestInit): Promise<Response> => {
         const url = String(input);
@@ -388,7 +388,7 @@ test("system access key config does not warn and needs no userId header", async 
         throw new Error(`Unexpected URL: ${url}`);
     });
     const h = await harness(t, true, true, {
-        authJson: JSON.stringify({ mixroute: { type: "api_key", key: "k", systemAccessKey: "sys-key" } }),
+        authJson: JSON.stringify({ mixroute: { type: "api_key", key: "k", systemAccessKey: "sys-key", userId: 42 } }),
     });
     await h.start();
     assert.equal(h.notifications.filter((n) => n.level === "warning").length, 0);
@@ -396,5 +396,16 @@ test("system access key config does not warn and needs no userId header", async 
     assert.match(budgetStatus(h)!, /\$30\.00/);
     assert.equal(requests.length, 1);
     assert.equal(requests[0]!.headers.get("authorization"), "Bearer sys-key");
-    assert.equal(requests[0]!.headers.get("New-Api-User"), null);
+    assert.equal(requests[0]!.headers.get("New-Api-User"), "42");
+});
+
+test("system access key without userId does not fetch balance", async (t) => {
+    const fetchMock = mockAdminBalance(t, 30);
+    const h = await harness(t, true, true, {
+        authJson: JSON.stringify({ mixroute: { type: "api_key", key: "k", systemAccessKey: "sys-key" } }),
+    });
+    await h.start();
+    await h.selectModel();
+    assert.equal(budgetStatus(h), undefined);
+    assert.equal(fetchMock.mock.callCount(), 0);
 });
