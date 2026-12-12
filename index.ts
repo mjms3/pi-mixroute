@@ -334,11 +334,12 @@ export default async function (pi: ExtensionAPI) {
     }
 
     // Session start: reset state, resolve budget thresholds from settings,
-    // warn about deprecated budget credentials, refresh model catalog in
-    // background.
+    // warn about deprecated budget credentials, fetch balance when the active
+    // model is already MixRoute (startup, /reload, or session restore do not
+    // fire model_select), and refresh the model catalog in background.
     let legacyWarningShown = false;
     pi.on("session_start", (_event, ctx) => {
-        mixrouteActive = false;
+        mixrouteActive = ctx.model?.provider === PROVIDER_NAME;
         budgetBalance = null;
         rlTokensRemaining = null;
         rlTokensLimit = null;
@@ -352,6 +353,10 @@ export default async function (pi: ExtensionAPI) {
                 "Generate a system access key under Settings → System access key on the MixRoute website and replace adminToken with systemAccessKey in auth.json (keeping your userId).";
             if (ctx.hasUI) ctx.ui.notify(message, "warning");
             else console.warn(`[mixroute] ${message}`);
+        }
+
+        if (mixrouteActive && credentials && process.env.PI_OFFLINE !== "1") {
+            void refreshBudgetBalance(ctx);
         }
 
         if (startupRefreshTriggered || process.env.PI_OFFLINE === "1") return;
