@@ -48,5 +48,5 @@ The runner prints JSON lines with IDs, transports, and pass/fail status; it
 never reads Pi's credential file or prints prompts, results, or upstream error
 bodies. It does not edit the verification table. Add an ID only after the exact
 request format returns structured sources, and rerun an end-to-end Pi call when
-adding a new transport. Enable the Pi tool with
-`pi --tools +mixroute_web_search`.
+adding a new transport. Pi enables the tool by default for verified models;
+see the [README](../README.md#native-web-search) for how to disable it.
