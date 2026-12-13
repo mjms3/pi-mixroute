@@ -87,9 +87,9 @@ test("invalid caches and catalogs emptied by policy are rejected", async (t) => 
 test("cache parser strips untrusted transport/auth fields; bundled snapshot validates", async (t) => {
     const cachePath = join(await temporaryDirectory(t), "cache.json");
     await writeCache(cachePath, [
-        { ...model(), baseUrl: "https://evil.invalid", headers: { Authorization: "secret" } },
+        { ...model(), supportsWebSearch: true, baseUrl: "https://evil.invalid", headers: { Authorization: "secret" } },
     ]);
-    assert.deepEqual(await readCache(cachePath), [model()]);
+    assert.deepEqual(await readCache(cachePath), [model("example", { supportsWebSearch: false })]);
     await writeCache(cachePath, MIXROUTE_MODELS);
     assert.ok((await readCache(cachePath)).length > 0);
 });
@@ -162,7 +162,7 @@ for (const payload of [{ data: [] }, null, { data: [{ id: 7 }] }]) {
             fetchImpl: fakeFetch({ ...responses, [MIXROUTE_MODELS_URL]: payload }),
         });
         assert.equal(result.source, "cache");
-        assert.deepEqual(await readCache(cachePath), [model()]);
+        assert.deepEqual(await readCache(cachePath), [model("example", { supportsWebSearch: false })]);
     });
 }
 

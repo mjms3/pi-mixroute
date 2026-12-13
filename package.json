@@ -33,6 +33,8 @@
         "model-policy.ts",
         "models.generated.ts",
         "provider-config.ts",
+        "web-search-models.ts",
+        "web-search.ts",
         "README.md",
         "LICENSE",
         "NOTICE"
@@ -41,6 +43,7 @@
         "typecheck": "tsc --noEmit",
         "generate": "tsx scripts/generate-models.ts",
         "smoke": "tsx scripts/smoke-models.ts",
+        "smoke:web-search": "tsx scripts/smoke-web-search.ts",
         "lint": "biome check --error-on-warnings .",
         "format": "biome check --write .",
         "test": "tsx --test test/*.test.ts",
@@ -56,13 +59,17 @@
     },
     "peerDependencies": {
         "@earendil-works/pi-ai": "*",
-        "@earendil-works/pi-coding-agent": "*"
+        "@earendil-works/pi-coding-agent": "*",
+        "typebox": "*"
     },
     "peerDependenciesMeta": {
         "@earendil-works/pi-ai": {
             "optional": true
         },
         "@earendil-works/pi-coding-agent": {
+            "optional": true
+        },
+        "typebox": {
             "optional": true
         }
     },
@@ -75,7 +82,9 @@
             "model-catalog.ts",
             "model-loader.ts",
             "model-policy.ts",
-            "provider-config.ts"
+            "provider-config.ts",
+            "web-search-models.ts",
+            "web-search.ts"
         ],
         "reporter": [
             "text",

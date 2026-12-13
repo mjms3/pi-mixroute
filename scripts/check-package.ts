@@ -23,6 +23,8 @@ const expected = [
     "model-policy.ts",
     "models.generated.ts",
     "provider-config.ts",
+    "web-search-models.ts",
+    "web-search.ts",
 ].sort();
 function getStaticImports(source: string): string[] {
     const scanner = createScanner(true, undefined, source);
@@ -77,7 +79,7 @@ try {
     assert.ok(manifest.keywords.includes("pi-package"));
     assert.deepEqual(manifest.pi.extensions, ["./index.ts"]);
     assert.equal(Object.keys(manifest.dependencies ?? {}).length, 0);
-    for (const peer of ["@earendil-works/pi-ai", "@earendil-works/pi-coding-agent"]) {
+    for (const peer of ["@earendil-works/pi-ai", "@earendil-works/pi-coding-agent", "typebox"]) {
         assert.equal(manifest.peerDependencies[peer], "*");
         assert.equal(manifest.peerDependenciesMeta[peer]?.optional, true);
     }

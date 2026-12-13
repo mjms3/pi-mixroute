@@ -64,10 +64,13 @@ import {
     SettingsManager,
     type ThemeColor,
 } from "@earendil-works/pi-coding-agent";
+import { Type } from "typebox";
 import { type LoadMixRouteModelsResult, loadMixRouteModels, readMixRouteModelsCache } from "./model-loader.ts";
 import { filterUnsupportedMixRouteModels } from "./model-policy.ts";
 import { MIXROUTE_MODELS } from "./models.generated.ts";
 import { createMixRouteProviderConfig, PROVIDER_NAME } from "./provider-config.ts";
+import { searchMixRoute } from "./web-search.ts";
+import { getWebSearchApi } from "./web-search-models.ts";
 
 // ---------------------------------------------------------------------------
 // Budget tracking via /api/user/self
@@ -84,6 +87,7 @@ import { createMixRouteProviderConfig, PROVIDER_NAME } from "./provider-config.t
 //   quota (internal units) / 500000 = remaining balance in USD
 
 const STATUS_KEY = "mixroute-budget";
+const WEB_SEARCH_TOOL = "mixroute_web_search";
 const QUOTA_PER_UNIT = 500_000; // from /api/status → quota_per_unit
 
 // Default colour thresholds in USD
@@ -265,6 +269,41 @@ export default async function (pi: ExtensionAPI) {
         lifetime.abort();
     });
 
+    let webSearchEnabled = true;
+    let showWebSearch = false;
+    const updateWebSearchLoadout = (model: ExtensionContext["model"]) => {
+        const show = webSearchEnabled && model?.provider === PROVIDER_NAME && getWebSearchApi(model.id) !== undefined;
+        if (show === showWebSearch) return;
+        showWebSearch = show;
+        // Recompute declarations without activating a tool that Pi or the user excluded.
+        const active = pi.getActiveTools();
+        if (active.includes(WEB_SEARCH_TOOL)) pi.setActiveTools(active);
+    };
+
+    pi.registerTool({
+        name: WEB_SEARCH_TOOL,
+        label: "MixRoute Web Search",
+        description:
+            "Search the web with the selected MixRoute model, if verified to support native search. Returns a short answer and source URLs. Send only the query needed for public search, never secrets.",
+        parameters: Type.Object({ query: Type.String({ minLength: 1, maxLength: 1000 }) }),
+        defaultActive: true,
+        prepareLoadout: () => (showWebSearch ? undefined : { hiddenDeclarations: [WEB_SEARCH_TOOL] }),
+        async execute(_id, { query }, signal, _onUpdate, ctx) {
+            if (!webSearchEnabled) throw new Error("MixRoute web search is disabled in settings.");
+            const model = ctx.model;
+            const api = model?.provider === PROVIDER_NAME ? getWebSearchApi(model.id) : undefined;
+            if (!model || !api) throw new Error("Native web search is not verified for the selected model.");
+            if (!query.trim()) throw new Error("A non-empty web search query is required.");
+            const cancellation = signal ? AbortSignal.any([signal, lifetime.signal]) : lifetime.signal;
+            cancellation.throwIfAborted();
+            const key = await ctx.modelRegistry.getApiKeyForProvider(PROVIDER_NAME);
+            if (!key) throw new Error("No MixRoute inference key is configured. Use /login mixroute first.");
+            const result = await searchMixRoute(model.id, api, query.trim(), key, cancellation);
+            const sources = result.sources.map(({ title, url }) => `- ${title}: ${url}`).join("\n");
+            return { content: [{ type: "text", text: `${result.text}\n\nSources:\n${sources}` }], details: result };
+        },
+    });
+
     const refresh = (modelRegistry: ModelRegistry): Promise<RefreshResult> => {
         refreshPromise ??= (async () => {
             lifetime.signal.throwIfAborted();
@@ -339,6 +378,10 @@ export default async function (pi: ExtensionAPI) {
     // fire model_select), and refresh the model catalog in background.
     let legacyWarningShown = false;
     pi.on("session_start", (_event, ctx) => {
+        const settings: unknown = pi.getSettings();
+        const mixroute = isRecord(settings) ? settings.mixroute : undefined;
+        webSearchEnabled = !isRecord(mixroute) || mixroute.webSearch !== false;
+        updateWebSearchLoadout(ctx.model);
         mixrouteActive = ctx.model?.provider === PROVIDER_NAME;
         budgetBalance = null;
         rlTokensRemaining = null;
@@ -376,6 +419,7 @@ export default async function (pi: ExtensionAPI) {
 
     // When the user picks a MixRoute model, fetch the balance.
     pi.on("model_select", async (_event, ctx) => {
+        updateWebSearchLoadout(_event.model);
         mixrouteActive = _event.model.provider === PROVIDER_NAME;
         if (!mixrouteActive) {
             ctx.ui.setStatus(STATUS_KEY, undefined);

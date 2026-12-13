@@ -5,8 +5,8 @@ It discovers MixRoute models, enriches their limits and estimated prices from
 [models.dev](https://models.dev) and [OpenRouter](https://openrouter.ai), and uses
 pi's built-in Chat Completions, Responses, and Anthropic Messages transports.
 
-Requires **pi 0.85.1 or later** and **Node.js 22.19.0 or later**. Development and
-request-contract tests are pinned to pi 0.85.1; older `@mariozechner/*` releases are
+Requires **pi 1.10.0 or later** and **Node.js 22.19.0 or later**. Development and
+request-contract tests are pinned to pi 1.10.0; older `@mariozechner/*` releases are
 not supported. No build step or third-party runtime dependencies are required.
 
 ## Install
@@ -173,6 +173,36 @@ retains image input). Unknown models default to a 131072-token context window an
 4096 output tokens. Declared output is capped at 32768 and at the context window to
 leave some headroom for prompt-estimation errors. These guesses can still cause
 upstream errors; override inaccurate metadata in pi's `models.json`.
+
+## Native web search
+
+On Pi 1.10.0 or later, `mixroute_web_search` is available by default when a
+verified MixRoute model is selected. To disable it, merge this into
+`~/.pi/agent/settings.json` and run `/reload`:
+
+```json
+{
+  "mixroute": { "webSearch": false }
+}
+```
+
+A trusted project's `.pi/settings.json` can override this setting. For one run,
+you can also use `pi --exclude-tools mixroute_web_search`.
+
+`supportsWebSearch` is extension catalog metadata derived from an exact-model
+[verification table](web-search-models.ts). It is not inferred from model
+names, family membership, or advertised endpoints. The tool refuses unverified
+models without sending a request and does not fall back to a different model.
+
+A tool call makes one separate, potentially billable, native search request to
+MixRoute using the **selected model** and your inference key. It sends only
+the query, not the rest of the conversation, and returns a short answer with
+source URLs. Avoid secrets in search queries. The main Pi session uses its
+normal transport and function tools; it must be able to call a Pi tool to use
+search. No extra API key is required.
+
+See the [live smoke report](docs/WEB-SEARCH.md) for coverage and how
+to retest it.
 
 ## Troubleshooting
 

@@ -8,7 +8,9 @@ import type {
     ExtensionContext,
     ProviderConfig,
     RegisteredCommand,
+    ToolDefinition,
 } from "@earendil-works/pi-coding-agent";
+import { SettingsManager } from "@earendil-works/pi-coding-agent";
 import activate from "../index.ts";
 import { fakeFetch, temporaryDirectory } from "./helpers.ts";
 
@@ -24,6 +26,8 @@ async function harness(
         projectTrusted?: boolean;
         budgetEnv?: { green?: string; amber?: string };
         initialModelProvider?: string;
+        initialModelId?: string;
+        excludeWebSearch?: boolean;
     } = {},
 ) {
     const directory = await temporaryDirectory(t);
@@ -71,11 +75,15 @@ async function harness(
         warnings.push(args);
     });
     const getKey = t.mock.fn(async (): Promise<string | undefined> => "test-key");
+    const registerTool = t.mock.fn<(tool: ToolDefinition) => void>();
+    const setActiveTools = t.mock.fn<(tools: string[]) => void>();
     const context = {
         hasUI,
         cwd: projectDir,
         isProjectTrusted: () => options.projectTrusted ?? true,
-        model: options.initialModelProvider ? { provider: options.initialModelProvider } : undefined,
+        model: options.initialModelProvider
+            ? { provider: options.initialModelProvider, id: options.initialModelId }
+            : undefined,
         modelRegistry: { getApiKeyForProvider: getKey },
         ui: {
             notify: (message: string, level: string) => {
@@ -90,6 +98,13 @@ async function harness(
         on: (name: string, handler: Handler) => {
             handlers.set(name, handler);
         },
+        registerTool,
+        getActiveTools: () => (options.excludeWebSearch ? ["read"] : ["read", "mixroute_web_search"]),
+        setActiveTools,
+        getSettings: () =>
+            SettingsManager.create(projectDir, agentDir, {
+                projectTrusted: options.projectTrusted ?? true,
+            }).getSettings(),
         registerCommand: (name: string, command: RegisteredCommand) => {
             commands.set(name, command);
         },
@@ -107,15 +122,123 @@ async function harness(
         warnings,
         statuses,
         getKey,
+        registerTool,
+        setActiveTools,
         pi,
         start: () => handlers.get("session_start")!({}, context),
         shutdown: () => handlers.get("session_shutdown")!({}, context),
         refresh: () => commands.get("mixroute-refresh")!.handler("", context),
-        selectModel: (provider = "mixroute") => handlers.get("model_select")!({ model: { provider } }, context),
+        selectModel: (provider = "mixroute", id?: string) =>
+            handlers.get("model_select")!({ model: { provider, id } }, context),
         afterResponse: (headers: Record<string, string> = {}) =>
             handlers.get("after_provider_response")!({ headers }, context),
     };
 }
+
+const hiddenSearch = { hiddenDeclarations: ["mixroute_web_search"] };
+function searchLoadout(tool: ToolDefinition) {
+    // The projection depends on the selected model, not the contents of the tool loadout.
+    return tool.prepareLoadout!({} as Parameters<NonNullable<ToolDefinition["prepareLoadout"]>>[0]);
+}
+
+test("native search is declared by default only on verified MixRoute models, including after switching", async (t) => {
+    const h = await harness(t, true, true, { initialModelProvider: "mixroute", initialModelId: "gemini-4-neon" });
+    const tool = h.registerTool.mock.calls[0]!.arguments[0];
+    assert.equal(tool.defaultActive, true);
+    assert.deepEqual(searchLoadout(tool), hiddenSearch);
+    await h.start();
+    assert.equal(searchLoadout(tool), undefined);
+    await h.selectModel("mixroute", "deepseek-v4-flash");
+    assert.deepEqual(searchLoadout(tool), hiddenSearch);
+    await h.selectModel("openai", "gpt-6.2-sol");
+    assert.deepEqual(searchLoadout(tool), hiddenSearch);
+    await h.selectModel("mixroute", "gpt-6.2-sol");
+    assert.equal(searchLoadout(tool), undefined);
+    assert.equal(h.setActiveTools.mock.callCount(), 3);
+    for (const call of h.setActiveTools.mock.calls) assert.deepEqual(call.arguments, [["read", "mixroute_web_search"]]);
+    assert.equal(h.getKey.mock.callCount(), 0);
+});
+
+test("native search respects explicit Pi tool exclusions", async (t) => {
+    const h = await harness(t, true, true, { excludeWebSearch: true });
+    await h.start();
+    await h.selectModel("mixroute", "gpt-6.2-sol");
+    assert.equal(h.setActiveTools.mock.callCount(), 0);
+});
+
+test("webSearch false hides and blocks search; untrusted project settings cannot override it", async (t) => {
+    const h = await harness(t, true, true, {
+        initialModelProvider: "mixroute",
+        initialModelId: "gpt-6.2-sol",
+        settingsJson: JSON.stringify({ mixroute: { webSearch: false } }),
+        projectSettingsJson: JSON.stringify({ mixroute: { webSearch: true } }),
+        projectTrusted: false,
+    });
+    await h.start();
+    const tool = h.registerTool.mock.calls[0]!.arguments[0];
+    assert.deepEqual(searchLoadout(tool), hiddenSearch);
+    await assert.rejects(
+        tool.execute(
+            "call",
+            { query: "test" },
+            undefined,
+            undefined,
+            h.context as unknown as Parameters<ToolDefinition["execute"]>[4],
+        ),
+        /disabled in settings/,
+    );
+    assert.equal(h.getKey.mock.callCount(), 0);
+});
+
+test("trusted project settings can disable search", async (t) => {
+    const h = await harness(t, true, true, {
+        initialModelProvider: "mixroute",
+        initialModelId: "gpt-6.2-sol",
+        settingsJson: JSON.stringify({ mixroute: { webSearch: true } }),
+        projectSettingsJson: JSON.stringify({ mixroute: { webSearch: false } }),
+    });
+    await h.start();
+    assert.deepEqual(searchLoadout(h.registerTool.mock.calls[0]!.arguments[0]), hiddenSearch);
+});
+
+test("native search sends only verified selected MixRoute models to search", async (t) => {
+    const h = await harness(t, true);
+    const tool = h.registerTool.mock.calls[0]!.arguments[0];
+    assert.equal(tool.name, "mixroute_web_search");
+    const execute = (provider: string, id: string, query = "where is the article?") =>
+        tool.execute("call", { query }, undefined, undefined, {
+            ...h.context,
+            model: { provider, id },
+        } as unknown as Parameters<ToolDefinition["execute"]>[4]);
+    await assert.rejects(execute("openai", "gpt-6.2-sol"), /not verified/);
+    await assert.rejects(execute("mixroute", "gpt-6.2-sol-unknown"), /not verified/);
+    await assert.rejects(execute("mixroute", "gpt-6.2-sol", "  "), /non-empty/);
+    assert.equal(h.getKey.mock.callCount(), 0);
+    h.getKey.mock.mockImplementationOnce(async () => undefined);
+    await assert.rejects(execute("mixroute", "gpt-6.2-sol"), /No MixRoute inference key/);
+    const fetch = t.mock.method(globalThis, "fetch", async () =>
+        Response.json({
+            output: [
+                {
+                    type: "message",
+                    content: [
+                        {
+                            type: "output_text",
+                            text: "An answer",
+                            annotations: [{ type: "url_citation", url: "https://example.org" }],
+                        },
+                    ],
+                },
+            ],
+        }),
+    );
+    const result = await execute("mixroute", "gpt-6.2-sol");
+    assert.deepEqual(h.getKey.mock.calls[1]!.arguments, ["mixroute"]);
+    assert.equal(fetch.mock.callCount(), 1);
+    assert.match(JSON.stringify(result.content), /An answer.*Sources:.*https:\/\/example.org/);
+    await h.shutdown();
+    await assert.rejects(execute("mixroute", "gpt-6.2-sol"), { name: "AbortError" });
+});
 
 /** Mock fetch that serves the One API admin balance endpoint. */
 function mockAdminBalance(t: TestContext, balanceUsd: number) {
@@ -429,6 +552,8 @@ test("session_start initializes balance when active model is already mixroute", 
     await flushAsync();
     assert.match(budgetStatus(h)!, /\$56\.99/);
     assert.match(budgetStatus(h)!, /38;5;28/);
+    // Join startup discovery before the test fixture removes its cache directory.
+    await h.refresh();
 });
 
 test("session_start stays offline for balance fetch when PI_OFFLINE=1, but marks mixrouteActive", async (t) => {

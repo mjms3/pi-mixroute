@@ -5,6 +5,7 @@
  * own provider routes, which can differ from the route exposed by MixRoute.
  */
 import type { MixRouteProviderModel } from "./provider-config.ts";
+import { getWebSearchApi } from "./web-search-models.ts";
 
 type KnownModelOverride = Partial<Pick<MixRouteProviderModel, "reasoning" | "input" | "contextWindow" | "maxTokens">>;
 
@@ -21,10 +22,10 @@ function normalizeModelId(id: string): string {
 /** Apply last-mile corrections after discovery/cache metadata has been resolved. */
 export function applyKnownModelOverrides(model: MixRouteProviderModel): MixRouteProviderModel {
     const override = KNOWN_MODEL_OVERRIDES[normalizeModelId(model.id)];
-    if (!override) return model;
     return {
         ...model,
         ...override,
-        ...(override.input ? { input: [...override.input] } : {}),
+        ...(override?.input ? { input: [...override.input] } : {}),
+        supportsWebSearch: getWebSearchApi(model.id) !== undefined,
     };
 }
